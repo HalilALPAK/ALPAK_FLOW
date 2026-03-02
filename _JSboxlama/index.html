@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Frame Annotator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h2>Video Frame Annotator</h2>
+
+<input type="file" id="videoInput" accept="video/*">
+
+<div class="controls">
+    <button id="saveBtn">Kaydet (Enter)</button>
+    <button id="skipBtn">İlerle (Space)</button>
+    <button id="deleteBtn">Son Box Sil</button>
+</div>
+
+<div id="infoBar">
+    Frame: <span id="frameCounter">0</span>
+</div>
+
+<div id="canvasContainer">
+    <canvas id="canvas"></canvas>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

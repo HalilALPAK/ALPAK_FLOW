@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Portable Video Annotator</title>
+
+<style>
+body { font-family: Arial; text-align: center; }
+
+.controls { margin: 10px; }
+
+#canvasContainer {
+    border: 2px solid black;
+    display: inline-block;
+    overflow: hidden;
+}
+
+canvas {
+    cursor: crosshair;
+    transform-origin: 0 0;
+}
+
+#infoBar {
+    font-weight: bold;
+    margin: 10px;
+}
+</style>
+</head>
+<body>
+
+<h2>Portable Video Annotator</h2>
+
+<input type="file" id="videoInput" accept="video/*"><br><br>
+
+<button id="selectImageFolder">Görsel Klasörü Seç</button>
+<button id="selectLabelFolder">Label Klasörü Seç</button>
+
+<div class="controls">
+<button id="saveBtn">Kaydet (Enter)</button>
+<button id="skipBtn">İlerle (Space)</button>
+<button id="deleteBtn">Son Box Sil</button>
+</div>
+
+<div id="infoBar">
+Frame: <span id="frameCounter">0</span>
+</div>
+
+<div id="canvasContainer">
+<canvas id="canvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let video = document.createElement("video");
+let frameIndex = 0;
+let boxes = [];
+let drawing = false;
+let startX, startY;
+
+let scale = 1;
+let originX = 0;
+let originY = 0;
+
+let originalWidth, originalHeight;
+
+let imageDirHandle = null;
+let labelDirHandle = null;
+
+/* VIDEO LOAD */
+document.getElementById("videoInput").addEventListener("change", e=>{
+    const file = e.target.files[0];
+    video.src = URL.createObjectURL(file);
+    video.load();
+});
+
+video.addEventListener("loadeddata", ()=>{
+    originalWidth = video.videoWidth;
+    originalHeight = video.videoHeight;
+
+    canvas.width = originalWidth;
+    canvas.height = originalHeight;
+
+    frameIndex = 0;
+    updateCounter();
+    drawFrame();
+});
+
+/* FOLDER SELECT */
+document.getElementById("selectImageFolder").onclick = async ()=>{
+    imageDirHandle = await window.showDirectoryPicker();
+    alert("Görsel klasörü seçildi");
+};
+
+document.getElementById("selectLabelFolder").onclick = async ()=>{
+    labelDirHandle = await window.showDirectoryPicker();
+    alert("Label klasörü seçildi");
+};
+
+/* DRAW FRAME */
+function drawFrame(){
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    ctx.setTransform(scale,0,0,scale,originX,originY);
+    ctx.drawImage(video,0,0);
+
+    ctx.strokeStyle = "red";
+    ctx.lineWidth = 2/scale;
+
+    boxes.forEach(b=>{
+        ctx.strokeRect(b.x,b.y,b.w,b.h);
+    });
+}
+
+/* DRAW BOX */
+canvas.addEventListener("mousedown", e=>{
+    drawing = true;
+    const pos = getMousePos(e);
+    startX = pos.x;
+    startY = pos.y;
+});
+
+canvas.addEventListener("mouseup", e=>{
+    if(!drawing) return;
+    drawing = false;
+
+    const pos = getMousePos(e);
+
+    boxes.push({
+        x:startX,
+        y:startY,
+        w:pos.x-startX,
+        h:pos.y-startY
+    });
+
+    drawFrame();
+});
+
+function getMousePos(e){
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x:(e.clientX - rect.left - originX)/scale,
+        y:(e.clientY - rect.top - originY)/scale
+    };
+}
+
+/* ZOOM */
+canvas.addEventListener("wheel", e=>{
+    e.preventDefault();
+
+    const zoomIntensity = 0.1;
+    const mouse = getMousePos(e);
+
+    const wheel = e.deltaY < 0 ? 1 : -1;
+    const zoom = Math.exp(wheel * zoomIntensity);
+
+    originX -= mouse.x * scale * (zoom - 1);
+    originY -= mouse.y * scale * (zoom - 1);
+    scale *= zoom;
+
+    drawFrame();
+});
+
+/* BUTTONS */
+document.getElementById("deleteBtn").onclick = ()=>{
+    boxes.pop();
+    drawFrame();
+};
+
+document.getElementById("skipBtn").onclick = ()=>{
+    boxes = [];
+    nextFrame();
+};
+
+document.getElementById("saveBtn").onclick = async ()=>{
+    if(!imageDirHandle || !labelDirHandle){
+        alert("Önce iki klasörü de seç!");
+        return;
+    }
+
+    if(boxes.length > 0){
+        await saveFrame();
+        await saveLabel();
+    }
+
+    nextFrame();
+};
+
+/* KEYBOARD */
+document.addEventListener("keydown", e=>{
+    if(e.code==="Space"){
+        e.preventDefault();
+        document.getElementById("skipBtn").click();
+    }
+    if(e.code==="Enter"){
+        document.getElementById("saveBtn").click();
+    }
+});
+
+/* FRAME CONTROL */
+function nextFrame(){
+    frameIndex++;
+    updateCounter();
+    video.currentTime += 1/5;
+    boxes = [];
+    setTimeout(drawFrame,200);
+}
+
+function updateCounter(){
+    document.getElementById("frameCounter").textContent = frameIndex;
+}
+
+/* SAVE IMAGE */
+async function saveFrame(){
+    const blob = await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    const fileHandle = await imageDirHandle.getFileHandle(`frame_${frameIndex}.png`,{create:true});
+    const writable = await fileHandle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+}
+
+/* SAVE LABEL */
+async function saveLabel(){
+    let text="";
+
+    boxes.forEach(b=>{
+        let x=(b.x+b.w/2)/originalWidth;
+        let y=(b.y+b.h/2)/originalHeight;
+        let w=b.w/originalWidth;
+        let h=b.h/originalHeight;
+        text+=`0 ${x} ${y} ${w} ${h}\n`;
+    });
+
+    const fileHandle = await labelDirHandle.getFileHandle(`frame_${frameIndex}.txt`,{create:true});
+    const writable = await fileHandle.createWritable();
+    await writable.write(text);
+    await writable.close();
+}
+</script>
+
+</body>
+</html>

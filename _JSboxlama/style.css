@@ -1,0 +1,26 @@
+body {
+    font-family: Arial;
+    text-align: center;
+}
+
+.controls {
+    margin: 10px;
+}
+
+#infoBar {
+    margin: 10px;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+#canvasContainer {
+    display: inline-block;
+    border: 2px solid black;
+    overflow: hidden;
+    position: relative;
+}
+
+canvas {
+    cursor: crosshair;
+    transform-origin: 0 0;
+}
